@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>駐車場コスト計算機（複数施設比較）</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 min-h-screen">
+  <div class="max-w-2xl mx-auto p-4">
+    <h1 class="text-2xl font-bold text-center mb-6 text-gray-800">🅿️ 駐車場コスト計算機（複数施設比較）</h1>
+
+    <!-- 滞在時間 -->
+    <div class="bg-white rounded-xl shadow p-4 mb-4">
+      <h2 class="font-semibold text-gray-700 mb-3">滞在予定時間</h2>
+      <div class="flex items-center gap-3">
+        <div class="flex-1">
+          <label for="stay-hours" class="block text-sm text-gray-600 mb-1">時間</label>
+          <input id="stay-hours" type="number" min="0" value="2" placeholder="0"
+            class="w-full border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-400"
+            oninput="renderResults()" />
+        </div>
+        <div class="flex-1">
+          <label for="stay-minutes" class="block text-sm text-gray-600 mb-1">分</label>
+          <input id="stay-minutes" type="number" min="0" max="59" value="30" placeholder="0"
+            class="w-full border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-400"
+            oninput="renderResults()" />
+        </div>
+      </div>
+    </div>
+
+    <!-- 駐車場登録 -->
+    <div class="bg-white rounded-xl shadow p-4 mb-4">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="font-semibold text-gray-700">駐車場を登録（最大3施設）</h2>
+        <button onclick="addParking()" id="add-btn" aria-label="駐車場を追加"
+          class="bg-blue-500 text-white text-sm px-3 py-1 rounded-lg hover:bg-blue-600 transition">＋ 追加</button>
+      </div>
+      <div id="parking-forms" class="space-y-4"></div>
+    </div>
+
+    <!-- 結果 -->
+    <div id="results" class="space-y-2"></div>
+  </div>
+
+  <script>
+    function escapeHtml(str) {
+      return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
+    }
+
+    let parkings = JSON.parse(localStorage.getItem('parkings') || '[]');
+    if (parkings.length === 0) {
+      parkings = [
+        { id: 1, name: '駐車場A', free: 60, unit: 30, price: 200, max: 1500 },
+        { id: 2, name: '駐車場B', free: 0, unit: 15, price: 100, max: 1000 },
+      ];
+    }
+
+    function save() { localStorage.setItem('parkings', JSON.stringify(parkings)); }
+
+    function addParking() {
+      if (parkings.length >= 3) { alert('最大3施設まで登録できます'); return; }
+      parkings.push({ id: Date.now(), name: '新しい駐車場', free: 30, unit: 30, price: 200, max: 1500 });
+      save();
+      renderForms();
+      renderResults();
+    }
+
+    function removeParking(id) {
+      parkings = parkings.filter(p => p.id !== id);
+      save();
+      renderForms();
+      renderResults();
+    }
+
+    function updateField(id, field, value) {
+      parkings = parkings.map(p => p.id === id ? { ...p, [field]: value } : p);
+      save();
+      renderResults();
+    }
+
+    function calcCost(p, stayMin) {
+      const paid = Math.max(0, stayMin - p.free);
+      if (paid === 0) return 0;
+      const units = Math.ceil(paid / p.unit);
+      const cost = units * p.price;
+      return Math.min(cost, p.max);
+    }
+
+    function renderForms() {
+      const container = document.getElementById('parking-forms');
+      const addBtn = document.getElementById('add-btn');
+      addBtn.style.display = parkings.length >= 3 ? 'none' : '';
+
+      container.innerHTML = parkings.map((p, i) => `
+        <div class="border rounded-lg p-3 ${i > 0 ? 'border-t-0' : ''}">
+          <div class="flex items-center justify-between mb-2">
+            <div class="flex-1">
+              <label for="name-${p.id}" class="block text-xs text-gray-500 mb-1">施設名</label>
+              <input id="name-${p.id}" type="text" value="${escapeHtml(p.name)}"
+                class="w-full border rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400"
+                oninput="updateField(${p.id}, 'name', this.value)" />
+            </div>
+            ${parkings.length > 1 ? `<button onclick="removeParking(${p.id})" aria-label="${escapeHtml(p.name)}を削除" class="ml-2 text-gray-300 hover:text-red-400 font-bold text-xl">×</button>` : ''}
+          </div>
+          <div class="grid grid-cols-2 gap-2 text-sm">
+            <div>
+              <label for="free-${p.id}" class="block text-xs text-gray-500 mb-1">無料時間（分）</label>
+              <input id="free-${p.id}" type="number" min="0" value="${p.free}"
+                class="w-full border rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-400"
+                oninput="updateField(${p.id}, 'free', parseInt(this.value)||0)" />
+            </div>
+            <div>
+              <label for="max-${p.id}" class="block text-xs text-gray-500 mb-1">1日最大料金（円）</label>
+              <input id="max-${p.id}" type="number" min="0" value="${p.max}"
+                class="w-full border rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-400"
+                oninput="updateField(${p.id}, 'max', parseInt(this.value)||0)" />
+            </div>
+            <div>
+              <label for="unit-${p.id}" class="block text-xs text-gray-500 mb-1">課金単位（分）</label>
+              <input id="unit-${p.id}" type="number" min="1" value="${p.unit}"
+                class="w-full border rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-400"
+                oninput="updateField(${p.id}, 'unit', parseInt(this.value)||1)" />
+            </div>
+            <div>
+              <label for="price-${p.id}" class="block text-xs text-gray-500 mb-1">単位あたり料金（円）</label>
+              <input id="price-${p.id}" type="number" min="0" value="${p.price}"
+                class="w-full border rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-400"
+                oninput="updateField(${p.id}, 'price', parseInt(this.value)||0)" />
+            </div>
+          </div>
+        </div>`).join('');
+    }
+
+    function renderResults() {
+      const hours = parseInt(document.getElementById('stay-hours').value) || 0;
+      const mins = parseInt(document.getElementById('stay-minutes').value) || 0;
+      const stayMin = hours * 60 + mins;
+      const container = document.getElementById('results');
+
+      if (stayMin <= 0) { container.innerHTML = ''; return; }
+
+      const costs = parkings.map(p => ({ ...p, cost: calcCost(p, stayMin) })).sort((a, b) => a.cost - b.cost);
+      const minCost = costs[0].cost;
+
+      container.innerHTML = `<h2 class="font-semibold text-gray-700 mb-2">計算結果（${hours}時間${mins}分）</h2>` +
+        costs.map((p, i) => `
+        <div class="rounded-xl shadow p-4 flex items-center justify-between ${i === 0 ? 'bg-green-50 border-2 border-green-400' : 'bg-white'}">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-semibold text-gray-800">${escapeHtml(p.name)}</span>
+              ${i === 0 ? '<span class="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full">最安</span>' : ''}
+            </div>
+            <div class="text-xs text-gray-500 mt-1">無料${p.free}分 / ${p.unit}分ごと¥${p.price} / 上限¥${p.max.toLocaleString()}</div>
+          </div>
+          <div class="text-2xl font-bold ${i === 0 ? 'text-green-600' : 'text-gray-700'}">¥${p.cost.toLocaleString()}</div>
+        </div>`).join('');
+    }
+
+    renderForms();
+    renderResults();
+  </script>
+</body>
+</html>
